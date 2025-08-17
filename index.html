@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ホームシアター券売機｜トップ</title>
+  <style>
+    :root{
+      --bg:#0f2b45; --panel:#133654; --ink:#e9f1fb; --muted:#a9c2dd;
+      --accent:#19b5fe; --ok:#27d07a; --warn:#ffcc66; --bad:#ff6767; --line:#2b4e73;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;background:var(--bg);color:var(--ink);
+      font:16px/1.6 "Noto Sans JP",system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,"Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic",Meiryo,sans-serif}
+
+    .nav{position:fixed;left:0;top:0;bottom:0;width:190px;background:linear-gradient(#143b60,#0d2943);
+      border-right:1px solid var(--line);padding:12px}
+    .nav h1{font-size:18px;margin:8px 0 12px}
+    .step{display:flex;align-items:center;gap:12px;padding:10px 8px;margin:4px 0;border-radius:10px;
+      background:rgba(255,255,255,.04);border:1px solid var(--line)}
+    .step.active{outline:2px solid var(--accent);box-shadow:0 0 0 2px #000 inset}
+    .step .i{width:36px;height:36px;border-radius:8px;background:#0b2238;display:grid;place-items:center;border:1px solid var(--line)}
+    .step .t{font-size:13px;opacity:.9}
+
+    .main{margin-left:210px;min-height:100%;padding:24px}
+    .panel{background:linear-gradient(#123351,#0f2b45);border:1px solid var(--line);
+      border-radius:14px;box-shadow:inset 0 0 0 1px #000}
+    .p-head{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px}
+    .p-body{padding:16px}
+
+    .grid{display:grid;gap:16px}
+    .cols-2{grid-template-columns:1fr 1fr}
+    .center{display:grid;place-items:center}
+    .right{margin-left:auto}
+    .notice{font-size:13px;color:var(--muted)}
+
+    .btn{appearance:none;border:0;cursor:pointer;background:var(--panel);color:var(--ink);
+      border:1px solid var(--line);padding:12px 16px;border-radius:10px;font-weight:700;letter-spacing:.02em;transition:transform .02s}
+    .btn:hover{outline:2px solid var(--accent)}
+    .btn:active{transform:translateY(1px)}
+    .btn.primary{background:linear-gradient(#1a82d1,#146bb0);border-color:#0f5c99}
+
+    #reader{width:360px;max-width:100%;aspect-ratio:1/1;background:#07243d;border:1px solid var(--line);
+      border-radius:12px;overflow:hidden}
+    #scanResult{margin-top:10px;min-height:40px}
+
+    /* Start overlay */
+    #startOverlay{
+      position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+      background:rgba(3,12,22,.86);backdrop-filter:saturate(140%) blur(4px);
+      z-index:9999;transition:opacity .25s ease;
+    }
+    #startOverlay.hidden{opacity:0;pointer-events:none}
+    .start-card{
+      width:min(600px,92vw);text-align:center;padding:28px 24px;border-radius:16px;
+      background:linear-gradient(#123351,#0f2b45);border:1px solid var(--line);
+      box-shadow:0 10px 40px rgba(0,0,0,.45), inset 0 0 0 1px #000;
+    }
+    .start-title{font-size:28px;margin:6px 0 2px}
+    .start-sub{color:var(--muted);margin:0 0 16px}
+    .start-btn{margin-top:10px}
+    .option{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:10px}
+    .range{width:220px}
+    @media (max-width:900px){ .nav{position:static;width:auto;border-right:none}
+      .main{margin:0;padding:12px} .cols-2{grid-template-columns:1fr} }
+  </style>
+</head>
+<body>
+  <!-- タップしてはじめる -->
+  <div id="startOverlay" role="dialog" aria-modal="true">
+    <div class="start-card">
+      <div style="font-size:40px;line-height:1">🎬</div>
+      <h2 class="start-title">タップしてはじめる</h2>
+      <p class="start-sub">タップ後に<b>効果音＋音声ガイダンス</b>を再生します。</p>
+
+      <div class="option">
+        <label><input id="voiceOn" type="checkbox" checked> 音声ガイダンスを再生</label>
+      </div>
+      <div class="option">
+        <span class="notice">音量</span>
+        <input id="vol" class="range" type="range" min="0" max="100" value="70">
+        <span id="volVal" class="notice">70%</span>
+      </div>
+      <div class="option">
+        <span class="notice">話速</span>
+        <input id="rate" class="range" type="range" min="50" max="150" value="100">
+        <span id="rateVal" class="notice">1.0×</span>
+      </div>
+
+      <button id="startBtn" class="btn primary start-btn">タップしてはじめる</button>
+      <p class="notice" style="margin-top:10px">※ ブラウザの仕様で、音はユーザー操作後にのみ再生されます。</p>
+    </div>
+  </div>
+
+  <!-- 左のステップナビ -->
+  <aside class="nav" aria-label="Steps">
+    <h1>SELECT MENU</h1>
+    <div class="step active"><div class="i">🏷️</div><div class="t">上映回を選ぶ</div></div>
+    <div class="step"><div class="i">🪑</div><div class="t">座席選択</div></div>
+    <div class="step"><div class="i">📧</div><div class="t">内容確認/発券</div></div>
+  </aside>
+
+  <!-- メイン -->
+  <main class="main">
+    <section class="panel">
+      <div class="p-head">
+        <strong>ホームシアター券売機</strong>
+        <span class="right notice">家族の上映を予約・確認（IPAD タッチ対応UI）</span>
+      </div>
+      <div class="p-body">
+        <div class="grid cols-2">
+          <div class="center panel" style="padding:24px">
+            <div style="text-align:center;max-width:420px">
+              <h2>🎬 チケットを予約</h2>
+              <p class="notice">作品・時間・人数を入力して次へ</p>
+              <button class="btn primary" onclick="location.href='ticket.html'">予約をはじめる</button>
+            </div>
+          </div>
+          <div class="panel" style="padding:24px">
+            <h2 style="margin-top:0">📷 チケットを読み込む（入場）</h2>
+            <p class="notice">QRをかざすとFirestore上のチケットを照合します。</p>
+            <div id="reader" class="center" aria-live="polite"></div>
+            <div id="scanResult" class="notice"></div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
+              <button id="scanToggle" class="btn" disabled>スキャン開始</button>
+              <button id="clearMsg" class="btn" disabled>表示クリア</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- QRスキャン -->
+  <script src="https://unpkg.com/html5-qrcode"></script>
+
+  <!-- スタート音＆音声 -->
+  <script>
+    (function(){
+      const overlay = document.getElementById('startOverlay');
+      const startBtn = document.getElementById('startBtn');
+      const scanBtn  = document.getElementById('scanToggle');
+      const clearBtn = document.getElementById('clearMsg');
+      const volEl = document.getElementById('vol');
+      const rateEl = document.getElementById('rate');
+      const volVal = document.getElementById('volVal');
+      const rateVal = document.getElementById('rateVal');
+      const voiceOn = document.getElementById('voiceOn');
+
+      volEl.addEventListener('input', ()=> volVal.textContent = volEl.value + '%');
+      rateEl.addEventListener('input', ()=> rateVal.textContent = (rateEl.value/100).toFixed(2) + '×');
+
+      // 効果音（WebAudio：ピロン♪）
+      function playStartChime(volume=0.7){
+        try{
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          const ctx = new AudioCtx();
+          const now = ctx.currentTime;
+
+          const osc1 = ctx.createOscillator(); osc1.type='sine'; osc1.frequency.value=440;
+          const osc2 = ctx.createOscillator(); osc2.type='sine'; osc2.frequency.value=659.25;
+          const gain = ctx.createGain();
+          const g = Math.max(0.0001, Math.min(1, volume));
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.exponentialRampToValueAtTime(g, now + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.6);
+
+          osc1.connect(gain); osc2.connect(gain); gain.connect(ctx.destination);
+          osc1.start(now); osc2.start(now);
+          osc1.stop(now + 0.65); osc2.stop(now + 0.65);
+        }catch(e){ console.warn('Audio init failed:', e); }
+      }
+
+      // 音声ガイダンス（SpeechSynthesis）
+      let voices = [];
+      function loadVoices(){
+        voices = window.speechSynthesis.getVoices();
+      }
+      if ('speechSynthesis' in window){
+        loadVoices();
+        window.speechSynthesis.onvoiceschanged = loadVoices;
+      }
+
+      function speak(text, {volume=0.8, rate=1.0}={}){
+        if(!('speechSynthesis' in window)) return;
+        const u = new SpeechSynthesisUtterance(text);
+        // 日本語優先
+        const jp = voices.find(v => /ja/i.test(v.lang));
+        if(jp) u.voice = jp;
+        u.volume = Math.max(0, Math.min(1, volume));
+        u.rate   = Math.max(0.5, Math.min(2.0, rate));
+        u.pitch  = 1.05;
+        window.speechSynthesis.cancel(); // 連打対策
+        window.speechSynthesis.speak(u);
+      }
+
+      startBtn.addEventListener('click', ()=>{
+        const vol = Number(volEl.value)/100;
+        const rate= Number(rateEl.value)/100;
+        // 1) 効果音
+        playStartChime(vol);
+        // 2) 音声ガイダンス（任意）
+        if(voiceOn.checked){
+          speak('ようこそ。ホームシアター券売機を開始します。チケット予約、またはQRコード読み取りを選んでください。', {
+            volume: vol, rate: rate
+          });
+        }
+        // 3) UI有効化
+        overlay.classList.add('hidden');
+        setTimeout(()=> overlay.style.display='none', 260);
+        scanBtn.disabled = false;
+        clearBtn.disabled = false;
+      }, { once:true });
+    })();
+  </script>
+
+  <!-- Firebase & 照合 -->
+  <script type="module">
+    const firebaseConfig = {
+    apiKey: "AIzaSyDNTtwbSr1vPtPOI68_Zns4UxTLjhtDnHc",
+    authDomain: "theater1-6f1be.firebaseapp.com",
+    projectId: "theater1-6f1be",
+    storageBucket: "theater1-6f1be.firebasestorage.app",
+    messagingSenderId: "134951323221",
+    appId: "1:134951323221:web:c5e36fe4f64ea566a8b6dc"
+  };
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-app.js";
+    import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
+
+    let app=null, db=null, connected=false;
+    try {
+      app = initializeApp(firebaseConfig);
+      db  = getFirestore(app);
+      connected = firebaseConfig.projectId && firebaseConfig.projectId !== "YOUR_PROJECT";
+    } catch(e){ console.warn("Firebase init skipped:", e); }
+
+    function parseQR(text){
+      const m = String(text).trim().match(/^TID:([^|]+)\|SCN:(.+)$/);
+      if(!m) return null;
+      return { ticketId: m[1], screeningId: m[2] };
+    }
+
+    async function verifyTicketByQR(text){
+      const parsed = parseQR(text);
+      if(!parsed) return { ok:false, reason:"フォーマット不正", raw:text };
+      if(!connected) return { ok:false, reason:"Firebase未設定（config未入力）", raw:text, parsed };
+
+      const ref = doc(db, "tickets", parsed.ticketId);
+      const snap = await getDoc(ref);
+      if(!snap.exists()) return { ok:false, reason:"チケット未登録", parsed };
+      const t = snap.data();
+      return { ok:true, ticket:{ id:parsed.ticketId, ...t } };
+    }
+
+    const readerEl = document.getElementById("reader");
+    const resultEl = document.getElementById("scanResult");
+    const toggleBtn = document.getElementById("scanToggle");
+    const clearBtn  = document.getElementById("clearMsg");
+    let qr = null, scanning = false;
+
+    function setMsg(html){ resultEl.innerHTML = html; }
+    function icon(ok){ return ok ? "✅" : "❌"; }
+
+    async function startScan(){
+      if(scanning) return;
+      qr = new Html5Qrcode("reader");
+      const cfg = { fps:10, qrbox: Math.min(300, readerEl.clientWidth||300) };
+      scanning = true; toggleBtn.textContent = "スキャン停止";
+      try {
+        await qr.start({ facingMode:"environment" }, cfg, async (text) => {
+          try{
+            const res = await verifyTicketByQR(text);
+            if(res.ok){
+              const t = res.ticket;
+              setMsg(`${icon(true)} 有効チケット<br>
+                作品: <b>${t.title || "-"}</b><br>
+                日時: <b>${t.date || "-" } ${t.time || "-"}</b><br>
+                スクリーン: <b>${t.screen || "-"}</b><br>
+                座席: <b>${(t.seats||[]).join(", ")}</b><br>
+                予約者: <b>${t.name || "-"}</b>`);
+            }else{
+              setMsg(`${icon(false)} 無効：${res.reason}<br><small class="notice">${(res.raw||"")}</small>`);
+            }
+          }catch(e){
+            setMsg(`${icon(false)} 読み取りエラー：${e?.message||e}`);
+          }
+        }, ()=>{ /* 失敗時は無視 */ });
+      }catch(e){
+        scanning=false; toggleBtn.textContent = "スキャン開始";
+        setMsg(`${icon(false)} カメラ起動に失敗：${e?.message||e}`);
+      }
+    }
+    async function stopScan(){
+      if(!qr) return;
+      try{ await qr.stop(); await qr.clear(); }catch(_){}
+      scanning=false; toggleBtn.textContent = "スキャン開始";
+    }
+    toggleBtn.addEventListener("click", ()=> scanning ? stopScan() : startScan());
+    clearBtn .addEventListener("click", ()=> setMsg(""));
+
+    if(!connected){
+      setMsg("ℹ️ Firebase未設定です。QRの読み取りはできますが、照合は行えません。<br>index.html内の <b>firebaseConfig</b> を設定してください。");
+    }
+  </script>
+
+  
+</body>
+</html>

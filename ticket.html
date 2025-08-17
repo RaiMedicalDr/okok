@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ホームシアター券売機｜作品・時間を選択</title>
+  <!-- ===== 内蔵スタイル（index.htmlと同テイスト） ===== -->
+  <style>
+    :root{
+      --bg:#0f2b45; --panel:#133654; --ink:#e9f1fb; --muted:#a9c2dd;
+      --accent:#19b5fe; --ok:#27d07a; --warn:#ffcc66; --bad:#ff6767; --line:#2b4e73;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;background:var(--bg);color:var(--ink);
+      font:16px/1.6 "Noto Sans JP",system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,"Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic",Meiryo,sans-serif}
+    .nav{position:fixed;left:0;top:0;bottom:0;width:190px;background:linear-gradient(#143b60,#0d2943);
+      border-right:1px solid var(--line);padding:12px}
+    .nav h1{font-size:18px;margin:8px 0 12px}
+    .step{display:flex;align-items:center;gap:12px;padding:10px 8px;margin:4px 0;border-radius:10px;
+      background:rgba(255,255,255,.04);border:1px solid var(--line)}
+    .step.active{outline:2px solid var(--accent);box-shadow:0 0 0 2px #000 inset}
+    .step .i{width:36px;height:36px;border-radius:8px;background:#0b2238;display:grid;place-items:center;border:1px solid var(--line)}
+    .step .t{font-size:13px;opacity:.9}
+
+    .main{margin-left:210px;min-height:100%;padding:24px}
+    .panel{background:linear-gradient(#123351,#0f2b45);border:1px solid var(--line);
+      border-radius:14px;box-shadow:inset 0 0 0 1px #000}
+    .p-head{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px}
+    .p-body{padding:16px}
+
+    .grid{display:grid;gap:16px}
+    .cols-2{grid-template-columns:1fr 1fr}
+    .cols-3{grid-template-columns:repeat(3,1fr)}
+    .label{font-size:12px;color:var(--muted)}
+    .input, select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);
+      background:#0a2239;color:var(--ink)}
+    .stack{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+    .right{margin-left:auto}
+    .notice{font-size:13px;color:var(--muted)}
+    .btn{appearance:none;border:0;cursor:pointer;background:var(--panel);color:var(--ink);
+      border:1px solid var(--line);padding:12px 16px;border-radius:10px;font-weight:700;letter-spacing:.02em;transition:transform .02s}
+    .btn:hover{outline:2px solid var(--accent)}
+    .btn:active{transform:translateY(1px)}
+    .btn.primary{background:linear-gradient(#1a82d1,#146bb0);border-color:#0f5c99}
+
+    @media (max-width:900px){ .nav{position:static;width:auto;border-right:none}
+      .main{margin:0;padding:12px} .cols-2,.cols-3{grid-template-columns:1fr} }
+  </style>
+</head>
+<body>
+  <!-- ===== 左ナビ ===== -->
+  <aside class="nav">
+    <h1>SELECT MOVIE</h1>
+    <div class="step active"><div class="i">🎬</div><div class="t">作品/時間</div></div>
+    <div class="step"><div class="i">🪑</div><div class="t">座席</div></div>
+    <div class="step"><div class="i">📧</div><div class="t">確認/発券</div></div>
+  </aside>
+
+  <!-- ===== メイン ===== -->
+  <main class="main">
+    <section class="panel">
+      <div class="p-head"><strong>作品・上映回の入力</strong><span class="right notice">必要最小限の入力でOK</span></div>
+      <div class="p-body">
+        <div class="grid cols-2">
+          <div>
+            <label class="label">作品名</label>
+            <input id="title" class="input" placeholder="例：○○を観る" />
+          </div>
+          <div class="grid cols-2">
+            <div>
+              <label class="label">日付</label>
+              <input id="date" type="date" class="input" />
+            </div>
+            <div>
+              <label class="label">開始時刻</label>
+              <input id="time" type="time" class="input" />
+            </div>
+          </div>
+        </div>
+
+        <div class="grid cols-3" style="margin-top:8px">
+          <div>
+            <label class="label">スクリーン</label>
+            <!-- ★ シアター1のみの選択肢（将来増設に備えてセレクト） -->
+            <select id="screen" class="input">
+              <option value="シアター1" selected>シアター1</option>
+            </select>
+          </div>
+          <div>
+            <label class="label">人数（最大6）</label>
+            <input id="count" type="number" min="1" max="6" value="2" class="input" />
+          </div>
+          <div>
+            <label class="label">レイアウト（行×列）</label>
+            <div class="stack">
+              <input id="rows" type="number" min="5" max="15" value="10" class="input" style="max-width:120px" />
+              <span>×</span>
+              <input id="cols" type="number" min="8" max="16" value="14" class="input" style="max-width:120px" />
+            </div>
+            <div class="notice">※標準は 10×14</div>
+          </div>
+        </div>
+
+        <hr style="border-color:var(--line);opacity:.4;margin:12px 0">
+
+        <div class="grid cols-2">
+          <div>
+            <label class="label">お名前（来場者名）</label>
+            <input id="name" class="input" placeholder="お名前" />
+          </div>
+         
+        </div>
+
+        <div class="stack" style="margin-top:16px">
+          <button class="btn" onclick="location.href='index.html'">← トップへ</button>
+          <div class="right"></div>
+          <button id="next" class="btn primary">座席を選ぶ ▶︎</button>
+        </div>
+        <p id="msg" class="notice" style="margin-top:6px"></p>
+      </div>
+    </section>
+  </main>
+
+
+<script>
+
+  // ====== 管理者通知先（UIには出さない） ======
+const ADMIN_EMAIL = "admin@example.com"; // ←必要に応じて編集
+
+// ====== Firebase 設定（このプロジェクトの値を貼る） ======
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  projectId: "YOUR_PROJECT",
+  storageBucket: "YOUR_PROJECT.firebasestorage.app",
+  appId: "YOUR_APP_ID"
+};
+
+// ====== Firebase 読み込み（必要時のみ） ======
+let app, db;
+async function ensureFirebase() {
+  if (db) return db;
+  if (!firebaseConfig || /YOUR_PROJECT/i.test(firebaseConfig.projectId || "")) return null;
+  const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.4/firebase-app.js");
+  const { getFirestore } = await import("https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js");
+  app = initializeApp(firebaseConfig);
+  db  = getFirestore(app);
+  return db;
+}
+
+// ====== DOM ======
+const $ = (id)=>document.getElementById(id);
+const title = $("title"), date=$("date"), time=$("time"), screen=$("screen");
+const count=$("count"), rows=$("rows"), cols=$("cols"), nameI=$("name");
+const msgEl=$("msg"), next=$("next");
+
+// ====== localStorage ======
+const K = { form:"_form", screening:"_scn" };
+const ls = {
+  get:(k,d=null)=>{ try{return JSON.parse(localStorage.getItem(k)) ?? d}catch{return d} },
+  set:(k,v)=> localStorage.setItem(k,JSON.stringify(v)),
+  del:(k)=> localStorage.removeItem(k)
+};
+
+// ====== 効果音 & 音声 ======
+(function(){
+  let guidedOnce=false;
+  function playChime(v=0.7){
+    try{
+      const C=window.AudioContext||window.webkitAudioContext, c=new C(), t=c.currentTime;
+      const o1=c.createOscillator(), o2=c.createOscillator(), g=c.createGain();
+      o1.type='sine'; o1.frequency.value=440; o2.type='sine'; o2.frequency.value=659.25;
+      g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(Math.max(0.0001,Math.min(1,v)), t+0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t+0.6);
+      o1.connect(g); o2.connect(g); g.connect(c.destination); o1.start(t); o2.start(t); o1.stop(t+0.65); o2.stop(t+0.65);
+    }catch(_){}
+  }
+  function speak(text,{volume=0.85,rate=1.0}={}){
+    if(!('speechSynthesis' in window)) return;
+    const u=new SpeechSynthesisUtterance(text), vs=window.speechSynthesis.getVoices(), jp=vs.find(v=>/ja/i.test(v.lang));
+    if(jp) u.voice=jp; u.volume=Math.max(0,Math.min(1,volume)); u.rate=Math.max(0.5,Math.min(2,rate)); u.pitch=1.05;
+    window.speechSynthesis.cancel(); window.speechSynthesis.speak(u);
+  }
+  window._fx={playChime, speak};
+  function firstGuide(){
+    if(guidedOnce) return; guidedOnce=true; playChime(0.7);
+    speak("作品名、日付、開始時刻、お名前を入力してください。入力後、座席を選ぶを押してください。",{volume:0.9});
+  }
+  addEventListener('pointerdown', firstGuide, {once:true,capture:true});
+  addEventListener('keydown', firstGuide, {once:true,capture:true});
+})();
+
+function showMsg(t){ msgEl.textContent=t||""; }
+
+// ====== Firestore：上映＆座席の用意（失敗時はフォールバックで進む） ======
+async function ensureScreeningOnline({title,date,time,screen,layout}){
+  const key = `${title}|${date}|${time}|${screen}`;
+  const db = await ensureFirebase();
+  if(!db) return key; // オフライン運用
+  const { doc, getDoc, setDoc, serverTimestamp } =
+    await import("https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js");
+  try{
+    const ref=doc(db,"screenings",key), snap=await getDoc(ref);
+    if(!snap.exists()){
+      await setDoc(ref,{title,date,time,screen,layout:layout||{rows:10,cols:14},createdAt:serverTimestamp()});
+      const rows = layout?.rows ?? 10, cols = layout?.cols ?? 14, letters="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+      for(let r=0;r<rows;r++){
+        for(let c=1;c<=cols;c++){
+          const seatId=`${letters[r]}-${c}`;
+          await setDoc(doc(db,`screenings/${key}/seats`,seatId),{status:"available"});
+        }
+      }
+    }
+    return key;
+  }catch(e){
+    console.warn("ensureScreening (fallback to local):", e?.code||e); 
+    return key; // Firestore 使えなくても key を返してローカルで進む
+  }
+}
+
+// ====== 復元 ======
+(function restore(){
+  screen.value="シアター1";
+  const f=ls.get(K.form); if(!f) return;
+  try{
+    title.value=f.title||""; date.value=f.date||""; time.value=f.time||"";
+    screen.value=f.screen||"シアター1"; count.value=f.count||2; nameI.value=f.name||"";
+    rows.value=f.rows||10; cols.value=f.cols||14;
+  }catch(_){}
+})();
+
+// ====== 次へ ======
+next.addEventListener("click", async ()=>{
+  const form = {
+    title:(title.value||"").trim(),
+    date:date.value, time:time.value,
+    screen:screen.value||"シアター1",
+    count:Math.max(1,Math.min(6,Number(count.value||1))),
+    name:(nameI.value||"").trim(),
+    adminEmail: ADMIN_EMAIL,
+    rows:Number(rows.value||10), cols:Number(cols.value||14)
+  };
+
+  if(!form.title || !form.date || !form.time || !form.name){
+    showMsg("未入力があります（作品・日付・時間・お名前）");
+    _fx.playChime(0.4); _fx.speak("未入力があります。作品、日付、時間、お名前を確認してください。",{volume:0.9}); 
+    return;
+  }
+
+  showMsg("上映を準備中…（初回は座席表を作成します）"); _fx.playChime(0.6);
+  const scnId = await ensureScreeningOnline({
+    title:form.title, date:form.date, time:form.time, screen:form.screen,
+    layout:{rows:form.rows, cols:form.cols}
+  });
+  ls.set(K.form, form);
+  ls.set(K.screening, scnId);
+  _fx.playChime(0.7); _fx.speak("準備ができました。座席選択へ進みます。",{volume:0.9});
+  location.href="seat.html";
+});
+</script>
+</body>
+</html>

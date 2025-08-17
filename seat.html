@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>ホームシアター券売機｜座席を選択</title>
+<style>
+  :root{ --bg:#0f2b45; --panel:#133654; --ink:#e9f1fb; --muted:#a9c2dd; --accent:#19b5fe; --line:#2b4e73; }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans JP",system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,"Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic",Meiryo,sans-serif}
+  .nav{position:fixed;left:0;top:0;bottom:0;width:190px;background:linear-gradient(#143b60,#0d2943);border-right:1px solid var(--line);padding:12px}
+  .nav h1{font-size:18px;margin:8px 0 12px}
+  .step{display:flex;gap:12px;align-items:center;padding:10px 8px;margin:4px 0;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+  .step .i{width:36px;height:36px;border-radius:8px;background:#0b2238;display:grid;place-items:center;border:1px solid var(--line)}
+  .step.active{outline:2px solid var(--accent);box-shadow:0 0 0 2px #000 inset}
+  .main{margin-left:210px;min-height:100%;padding:24px}
+  .panel{background:linear-gradient(#123351,#0f2b45);border:1px solid var(--line);border-radius:14px;box-shadow:inset 0 0 0 1px #000}
+  .p-head{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center}
+  .p-body{padding:16px}
+  .right{margin-left:auto}
+  .notice{font-size:13px;color:var(--muted)}
+  .btn{appearance:none;border:0;cursor:pointer;background:#133654;color:#e9f1fb;border:1px solid var(--line);padding:10px 14px;border-radius:10px;font-weight:700}
+  .btn:hover{outline:2px solid var(--accent)} .btn.primary{background:linear-gradient(#1a82d1,#146bb0)}
+  .stack{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+
+  /* 画像＋ホットスポット */
+  .wrap{display:grid;gap:14px;grid-template-columns:1.25fr 1fr}
+  .stage{position:relative;background:#000;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .stage img{display:block;width:100%;height:auto}
+  .dot{
+    position:absolute; display:grid; place-items:center;
+    width:9.5%; aspect-ratio:1/1; border-radius:10px; border:2px solid #2b4e73;
+    background:#ffeec0; color:#142132; font-weight:700; cursor:pointer;
+    box-shadow:0 1px 0 rgba(0,0,0,.5); transform:translate(-50%,-50%);
+  }
+  .dot.vip{ background:#ffe39e } .dot.sold{ background:#99a7b8; color:#3b4b61; cursor:not-allowed }
+  .dot.sel{ outline:3px solid var(--accent); box-shadow:0 0 0 4px rgba(25,181,254,.15) }
+  .edgelabel{position:absolute;left:8px;top:8px;background:#0b2640;border:1px solid var(--line);padding:4px 8px;border-radius:8px;font-size:12px;opacity:.9}
+
+  @media (max-width:1100px){ .wrap{grid-template-columns:1fr} .main{padding:12px} .nav{position:static;width:auto}}
+</style>
+</head>
+<body>
+  <aside class="nav">
+    <h1>SELECT SEAT</h1>
+    <div class="step"><div class="i">🎬</div><div class="t">作品/時間</div></div>
+    <div class="step active"><div class="i">🪑</div><div class="t">座席</div></div>
+    <div class="step"><div class="i">📧</div><div class="t">確認/発券</div></div>
+  </aside>
+
+  <main class="main">
+    <section class="panel">
+      <div class="p-head">
+        <strong>座席を選んでください</strong>
+        <span id="meta" class="right notice"></span>
+      </div>
+      <div class="p-body">
+        <div class="wrap">
+          <!-- 左：レイアウト -->
+          <div class="stage" id="stage">
+            <img src="layout.png" alt="レイアウト">
+            <div id="editRibbon" class="edgelabel" style="display:none">編集モード</div>
+          </div>
+
+          <!-- 右：情報 -->
+          <div>
+            <div class="notice">画像上のタイルをタップすると座席を選択／解除できます。</div>
+            <div id="selInfo" class="notice" style="margin:6px 0">選択: なし</div>
+
+            <div id="editPanel" style="display:none;margin:10px 0 6px">
+              <div class="stack">
+                <span class="notice">座席: <b id="curId">-</b></span>
+                <span class="notice">X:<span id="curX">0</span>% / Y:<span id="curY">0</span>%</span>
+                <button class="btn" id="save">保存</button>
+                <button class="btn" id="reset">レイアウト初期化</button>
+              </div>
+              <div class="notice" style="margin-top:6px">操作：ドラッグ または 矢印キー（Shift+矢印=0.1%微調整）</div>
+            </div>
+
+            <div class="stack" style="margin-top:14px">
+              <button class="btn" onclick="history.back()">← 戻る</button>
+              <div class="right"></div>
+              <button id="go" class="btn primary">確認へ ▶︎</button>
+            </div>
+            <p id="msg" class="notice" style="margin-top:6px"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 効果音（簡略） -->
+  <script>
+    // ===== URL フラグ =====
+const q = new URLSearchParams(location.search);
+const DEV  = q.has('dev');   // ticket を通らず開く
+const EDIT = q.has('edit');  // 編集モード（配置調整）
+
+// ===== DOM =====
+const $ = (id)=>document.getElementById(id);
+const meta=$("meta"), stage=$("stage"), selInfo=$("selInfo"), msgEl=$("msg");
+const editRibbon=$("editRibbon"), editPanel=$("editPanel");
+const curIdEl=$("curId"), curXEl=$("curX"), curYEl=$("curY");
+
+// ===== localStorage =====
+const K = { form:"_form", seats:"_seats", layout:"_seat_layout_v1" };
+const ls = {
+  get:(k,d=null)=>{ try{return JSON.parse(localStorage.getItem(k)) ?? d}catch{return d} },
+  set:(k,v)=> localStorage.setItem(k,JSON.stringify(v)),
+  del:(k)=> localStorage.removeItem(k)
+};
+
+// ===== チケット情報（ダミー注入可） =====
+let form = ls.get(K.form);
+if(!form && DEV){
+  const d=new Date(), mm=String(d.getMonth()+1).padStart(2,'0'), dd=String(d.getDate()).padStart(2,'0');
+  form={title:"テスト上映",date:`${d.getFullYear()}-${mm}-${dd}`,time:"19:00",screen:"シアター1",count:2};
+  ls.set(K.form, form);
+}
+if(!form){ location.href="ticket.html"; }
+meta.textContent = `${form.title} / ${form.date} ${form.time} / 目標:${form.count}席`;
+
+// ===== 初期レイアウト（A=3席, B/C=4席） =====
+const rowX = { A:[17,34,50], B:[17,34,50,67], C:[17,34,50,67] };
+const rowY = { A:40, B:58, C:80 };
+const defaultLayout = (()=>{ const out=[]; for(const r of ['A','B','C']){ rowX[r].forEach((x,i)=> out.push({id:`${r}-${i+1}`,x,y:rowY[r],vip: r==='C' && i===2})); } return out; })();
+
+// 保存済み調整があれば利用
+let seats = ls.get(K.layout, defaultLayout);
+const selected = new Set(ls.get(K.seats, []));
+
+function msg(t){ msgEl.textContent=t||''; if(t) setTimeout(()=>msgEl.textContent='',2200); }
+function updateSel(){ const arr=[...selected]; selInfo.textContent = `選択: ${arr.join(', ')||'なし'}（残り ${Math.max(0, form.count - selected.size)} 席）`; }
+function clamp(v,min,max){ return Math.max(min,Math.min(max,v)); }
+
+// 効果音（簡略）
+const FX = {
+  ok(v=.65){try{const C=AudioContext||webkitAudioContext,c=new C(),t=c.currentTime,o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=600;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.4);o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+.42)}catch{}},
+  ng(){try{const C=AudioContext||webkitAudioContext,c=new C(),t=c.currentTime,o=c.createOscillator(),g=c.createGain();o.type='triangle';o.frequency.value=220;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.35,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.35);o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+.36)}catch{}}
+};
+
+// 編集用
+let editingTarget=null;
+function pickForEdit(s, btn){
+  editingTarget=s;
+  stage.querySelectorAll('.dot').forEach(n=>n.classList.remove('sel'));
+  if(btn) btn.classList.add('sel');
+  curIdEl.textContent=s?s.id:'-'; curXEl.textContent=s?s.x.toFixed(1):'0'; curYEl.textContent=s?s.y.toFixed(1):'0';
+}
+
+function render(){
+  stage.querySelectorAll('.dot').forEach(n=>n.remove());
+  for(const s of seats){
+    const b=document.createElement('button');
+    b.className=`dot ${s.vip?'vip':''} ${selected.has(s.id)?'sel':''}`;
+    b.style.left=s.x+'%'; b.style.top=s.y+'%'; b.type='button';
+    b.title = s.id+(s.vip?'（VIP/車いす）':''); b.textContent = s.id.split('-')[1];
+
+    // 通常クリック：選択/解除
+    b.addEventListener('click', (e)=>{
+      if(EDIT){ pickForEdit(s,b); return; }
+      if(selected.has(s.id)){ selected.delete(s.id); FX.ok(.55); }
+      else{
+        if(selected.size>=form.count){ FX.ng(); msg('選択できる席数の上限です。'); return; }
+        selected.add(s.id); FX.ok(.65);
+      }
+      updateSel(); render();
+    });
+
+    // 編集モード：ドラッグ
+    if(EDIT){
+      b.style.cursor='move';
+      let dragging=false, sx=0, sy=0, px=0, py=0;
+      const down=(ev)=>{ dragging=true; pickForEdit(s,b); sx=ev.clientX; sy=ev.clientY; px=s.x; py=s.y; b.setPointerCapture(ev.pointerId); ev.preventDefault(); };
+      const move=(ev)=>{ if(!dragging) return; const rect=stage.getBoundingClientRect();
+        const dx=(ev.clientX-sx)/rect.width*100, dy=(ev.clientY-sy)/rect.height*100; s.x=clamp(px+dx,0,100); s.y=clamp(py+dy,0,100);
+        b.style.left=s.x+'%'; b.style.top=s.y+'%'; curXEl.textContent=s.x.toFixed(1); curYEl.textContent=s.y.toFixed(1); };
+      const up=()=>{ dragging=false; };
+      b.addEventListener('pointerdown',down); b.addEventListener('pointermove',move); b.addEventListener('pointerup',up); b.addEventListener('pointercancel',up);
+    }
+
+    stage.appendChild(b);
+  }
+}
+
+updateSel(); render();
+
+// 編集UI
+if(EDIT){
+  editRibbon.style.display='block'; editPanel.style.display='block';
+  document.addEventListener('keydown',(e)=>{
+    if(!editingTarget) return;
+    const step=e.shiftKey?0.1:0.5;
+    if(e.key==='ArrowLeft')  editingTarget.x=clamp(editingTarget.x-step,0,100);
+    if(e.key==='ArrowRight') editingTarget.x=clamp(editingTarget.x+step,0,100);
+    if(e.key==='ArrowUp')    editingTarget.y=clamp(editingTarget.y-step,0,100);
+    if(e.key==='ArrowDown')  editingTarget.y=clamp(editingTarget.y+step,0,100);
+    render(); pickForEdit(editingTarget); e.preventDefault();
+  });
+  $("save").onclick = ()=>{ ls.set(K.layout, seats); msg('レイアウトを保存しました'); };
+  $("reset").onclick= ()=>{ ls.del(K.layout); seats=JSON.parse(JSON.stringify(defaultLayout)); render(); editingTarget=null; pickForEdit(null); msg('初期レイアウトに戻しました'); };
+}
+
+// 確認へ
+$("go").addEventListener('click', ()=>{
+  if(selected.size===0){ FX.ng(); msg('座席を選んでください。'); return; }
+  ls.set(K.seats, [...selected]); FX.ok(.7); location.href='kakuninn.html';
+});
+  </script>
+</body>
+</html>

@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>ホームシアター券売機｜確認・発券</title>
+<style>
+  :root{ --bg:#0f2b45; --panel:#133654; --ink:#e9f1fb; --muted:#a9c2dd; --accent:#19b5fe; --ok:#27d07a; --warn:#ffcc66; --bad:#ff6767; --line:#2b4e73; }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans JP",system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,"Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic",Meiryo,sans-serif}
+  .nav{position:fixed;left:0;top:0;bottom:0;width:190px;background:linear-gradient(#143b60,#0d2943);border-right:1px solid var(--line);padding:12px}
+  .nav h1{font-size:18px;margin:8px 0 12px}
+  .step{display:flex;align-items:center;gap:12px;padding:10px 8px;margin:4px 0;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+  .step .i{width:36px;height:36px;border-radius:8px;background:#0b2238;display:grid;place-items:center;border:1px solid var(--line)}
+  .step.active{outline:2px solid var(--accent);box-shadow:0 0 0 2px #000 inset}
+  .main{margin-left:210px;min-height:100%;padding:24px}
+  .panel{background:linear-gradient(#123351,#0f2b45);border:1px solid var(--line);
+    border-radius:14px;box-shadow:inset 0 0 0 1px #000}
+  .p-head{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px}
+  .p-body{padding:16px}
+  .right{margin-left:auto}
+  .muted{color:var(--muted)} .small{font-size:13px}
+  .grid{display:grid;gap:16px}
+  .cols-2{grid-template-columns:1.1fr 1fr}
+  .card{background:#0a2239;border:1px solid var(--line);border-radius:12px;padding:12px}
+  .btn{appearance:none;border:0;cursor:pointer;background:var(--panel);color:var(--ink);border:1px solid var(--line);padding:12px 16px;border-radius:10px;font-weight:700;letter-spacing:.02em;transition:transform .02s}
+  .btn:hover{outline:2px solid var(--accent)} .btn:active{transform:translateY(1px)}
+  .btn.primary{background:linear-gradient(#1a82d1,#146bb0);border-color:#0f5c99}
+  .btn.good{background:linear-gradient(#2ac27d,#1ea862)}
+  .stack{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  #qrc{width:280px;height:280px;background:#071a2b;border:1px solid var(--line);border-radius:12px;display:grid;place-items:center;overflow:hidden}
+  .success{color:#c1ffd9}
+  @media (max-width:980px){ .cols-2{grid-template-columns:1fr} .nav{position:static;width:auto;border-right:none} .main{margin:0;padding:12px} }
+  @media print{ .nav,.btn{display:none} body{background:#fff;color:#000} .panel{box-shadow:none;border:none} }
+</style>
+</head>
+<body>
+  <aside class="nav">
+    <h1>CONFIRM</h1>
+    <div class="step"><div class="i">🎬</div><div class="t">作品/時間</div></div>
+    <div class="step"><div class="i">🪑</div><div class="t">座席</div></div>
+    <div class="step active"><div class="i">📧</div><div class="t">確認/発券</div></div>
+  </aside>
+
+  <main class="main">
+    <section class="panel">
+      <div class="p-head">
+        <strong>内容確認とチケット発行</strong>
+        <span id="status" class="right muted small"></span>
+      </div>
+      <div class="p-body grid cols-2">
+        <!-- 左：詳細 -->
+        <div class="card">
+          <h3 style="margin:0 0 8px">予約内容</h3>
+          <div id="summary" class="small"></div>
+          <hr style="border-color:var(--line);opacity:.4;margin:12px 0">
+          <div class="stack">
+            <button class="btn" onclick="history.back()">← 座席に戻る</button>
+            <button id="issue" class="btn primary">チケットを発行 ▶︎</button>
+            <button id="print" class="btn">印刷</button>
+          </div>
+          <p id="msg" class="small muted" style="margin-top:8px"></p>
+          <p id="done" class="small success" style="display:none;margin-top:8px">発券が完了しました。QRを入場口で提示してください。</p>
+        </div>
+
+        <!-- 右：QR -->
+        <div class="card" style="display:flex;flex-direction:column;gap:10px;align-items:center">
+          <h3 style="margin:0">QR チケット</h3>
+          <div id="qrc" aria-label="Ticket QR"></div>
+          <div class="small muted">スキャナにかざすと照合できます（テキスト: <code id="qrtext" class="small"></code>）</div>
+          <div class="stack">
+            <button id="savePng" class="btn">QRをPNG保存</button>
+            <button id="copyText" class="btn">テキストをコピー</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- QRコード生成ライブラリ（必須） -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <script type="module">
+    const $ = id => document.getElementById(id);
+
+    // localStorage キー
+    const K = { form:"_form", seats:"_seats", screening:"_scn", lastTicket:"_ticket" };
+    const ls = {
+      get:(k,d=null)=>{ try{return JSON.parse(localStorage.getItem(k)) ?? d}catch{return d} },
+      set:(k,v)=> localStorage.setItem(k,JSON.stringify(v)),
+    };
+
+    // 入力データ
+    let form  = ls.get(K.form);
+    let seats = ls.get(K.seats, []);
+    if(!form || seats.length===0){ location.href="ticket.html"; }
+
+    // 画面表示
+    const esc = s => String(s??'').replace(/[&<>"']/g,m=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    $("summary").innerHTML = `
+      <div>作品：<b>${esc(form.title)}</b></div>
+      <div>日時：<b>${form.date} ${form.time}</b></div>
+      <div>スクリーン：<b>${esc(form.screen||"シアター1")}</b></div>
+      <div>座席：<b>${seats.join(", ")}</b>（${seats.length}名）</div>
+      <div>お名前：<b>${esc(form.name||"-")}</b></div>
+    `;
+
+    // QR 作成
+    const ticketId    = genId();
+    const screeningId = ls.get(K.screening) || `${form.title}|${form.date}|${form.time}|${form.screen||"シアター1"}`;
+    const payload     = `TID:${ticketId}|SCN:${screeningId}`;
+    new QRCode($("qrc"), { text: payload, width: 280, height: 280, correctLevel: QRCode.CorrectLevel.M });
+    $("qrtext").textContent = payload;
+
+    // 操作
+    $("print").onclick    = ()=> window.print();
+    $("copyText").onclick = async ()=>{ try{ await navigator.clipboard.writeText(payload); toast("コピーしました"); }catch{} };
+    $("savePng").onclick  = ()=> downloadQrPng(ticketId);
+
+    // 発券（ローカル保存）＋ カードサイズPNG自動DL
+    $("issue").onclick = ()=>{
+      const ticket = {
+        id: ticketId, title: form.title, date: form.date, time: form.time,
+        screen: form.screen||"シアター1", seats, name: form.name||"",
+        screeningId, createdAt: new Date().toISOString(), status: "issued"
+      };
+      ls.set(K.lastTicket, ticket);
+      $("done").style.display = "block";
+      $("status").textContent = `Ticket ID: ${ticketId}`;
+      toast("発券完了（ローカル保存）");
+
+      // 自動ダウンロード：カードサイズPNG（クレカ大 300dpi相当）
+      downloadTicketCard(ticket, "card300");  // "phone" で 1080x1920 縦長も可
+    };
+
+    // 任意：QR+テキストの横長PNGもボタン追加
+    addTicketPngButton();
+
+    // ===== ヘルパ =====
+    function genId(){ return 'xxxxxxxxxxxx4xxxyxxxxxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0,v=c==='x'?r:(r&0x3|0x8);return v.toString(16)}); }
+    function toast(t){ const m=$("msg"); m.textContent=t; setTimeout(()=>m.textContent='',2200); }
+
+    function downloadQrPng(ticketId){
+      const node = $("qrc").querySelector("canvas, img");
+      if(!node) return;
+      let url;
+      if(node.tagName==='CANVAS'){ url=node.toDataURL('image/png'); }
+      else{
+        const c=document.createElement('canvas'); c.width=node.naturalWidth; c.height=node.naturalHeight;
+        c.getContext('2d').drawImage(node,0,0); url=c.toDataURL('image/png');
+      }
+      const a=document.createElement('a'); a.href=url; a.download=`ticket_${ticketId}_qr.png`; a.click();
+    }
+
+    function addTicketPngButton(){
+      const btn = document.createElement('button');
+      btn.className = 'btn';
+      btn.textContent = 'チケットPNGを保存（QR+詳細 720×480）';
+      btn.onclick = async ()=> downloadTicketPng();
+      $("qrc").parentElement.querySelector('.stack').appendChild(btn);
+    }
+
+    async function downloadTicketPng(){
+      const CAN_W = 720, CAN_H = 480;
+      const c = document.createElement('canvas'); c.width=CAN_W; c.height=CAN_H;
+      const ctx = c.getContext('2d');
+
+      // 背景
+      ctx.fillStyle = '#0f2b45'; ctx.fillRect(0,0,CAN_W,CAN_H);
+      ctx.fillStyle = '#e9f1fb';
+      ctx.font = 'bold 22px "Noto Sans JP", sans-serif';
+      ctx.fillText('ホームシアター・チケット', 24, 40);
+
+      ctx.font = '16px "Noto Sans JP", sans-serif';
+      const lines = [
+        `作品：${form.title}`,
+        `日時：${form.date} ${form.time}`,
+        `スクリーン：${form.screen||"シアター1"}`,
+        `お名前：${form.name||"-"}`,
+        `座席：${seats.join(", ")}（${seats.length}名）`,
+        `ID：${ticketId}`
+      ];
+      lines.forEach((t,i)=> ctx.fillText(t, 24, 80 + i*26));
+
+      // 既存QR
+      const node = $("qrc").querySelector("canvas, img");
+      const qrCanvas = await toCanvas(node);
+      const QR_SIZE = 280;
+      ctx.drawImage(qrCanvas, CAN_W-QR_SIZE-24, 24, QR_SIZE, QR_SIZE);
+
+      ctx.fillStyle = '#a9c2dd';
+      ctx.fillText(`SCN: ${screeningId}`, 24, CAN_H-28);
+
+      const url = c.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = url; a.download = `ticket_${ticketId}.png`; a.click();
+    }
+
+    function toCanvas(node){
+      return new Promise((res, rej)=>{
+        if(node.tagName === 'CANVAS') return res(node);
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = ()=>{
+          const c=document.createElement('canvas'); c.width=img.naturalWidth; c.height=img.naturalHeight;
+          c.getContext('2d').drawImage(img,0,0); res(c);
+        };
+        img.onerror = rej;
+        img.src = node.src;
+      });
+    }
+
+    // ===== カードサイズPNG生成（85.6×54mm 300dpi ≒ 1011×638px）=====
+    async function downloadTicketCard(ticket, preset="card300"){
+      const SIZES = { card300:{ w:1011, h:638 }, phone:{ w:1080, h:1920 } };
+      const { w:CAN_W, h:CAN_H } = SIZES[preset] || SIZES.card300;
+
+      const c = document.createElement('canvas'); c.width=CAN_W; c.height=CAN_H;
+      const ctx = c.getContext('2d');
+
+      // 背景・フレーム
+      ctx.fillStyle='#0f2b45'; ctx.fillRect(0,0,CAN_W,CAN_H);
+      const pad = Math.round(CAN_H*0.05);
+      roundRect(ctx, pad, pad, CAN_W-pad*2, CAN_H-pad*2, Math.round(CAN_H*0.03), '#123351', '#2b4e73');
+
+      // 左側テキスト
+      const leftPad=pad*1.5, topPad=pad*1.4; let y=topPad;
+      ctx.fillStyle='#e9f1fb';
+      ctx.font = `${Math.round(CAN_H*0.06)}px "Noto Sans JP", sans-serif`;
+      ctx.fillText('ホームシアター・チケット', leftPad, y);
+      y += Math.round(CAN_H*0.08);
+
+      ctx.font = `${Math.round(CAN_H*0.045)}px "Noto Sans JP", sans-serif`;
+      y = drawLabelValue(ctx,'作品',ticket.title,leftPad,y,CAN_W*0.55-leftPad,Math.round(CAN_H*0.045),1.35);
+      y = drawLabelValue(ctx,'日時',`${ticket.date} ${ticket.time}`,leftPad,y,CAN_W*0.55-leftPad,Math.round(CAN_H*0.045),1.25);
+      y = drawLabelValue(ctx,'スクリーン',ticket.screen,leftPad,y,CAN_W*0.55-leftPad,Math.round(CAN_H*0.045),1.25);
+      y = drawLabelValue(ctx,'座席',`${ticket.seats.join(' ')}（${ticket.seats.length}名）`,leftPad,y,CAN_W*0.55-leftPad,Math.round(CAN_H*0.045),1.25);
+      y = drawLabelValue(ctx,'お名前',ticket.name||'-',leftPad,y,CAN_W*0.55-leftPad,Math.round(CAN_H*0.045),1.25);
+
+      // ID/SCN
+      ctx.fillStyle='#a9c2dd';
+      ctx.font = `${Math.round(CAN_H*0.035)}px "Noto Sans JP", sans-serif`;
+      ctx.fillText(`ID: ${ticket.id}`, leftPad, CAN_H - pad*1.6);
+      ctx.fillText(`SCN: ${ticket.screeningId}`, leftPad, CAN_H - pad*0.8);
+
+      // 右側QR（既存ノードを合成）
+      const node = document.getElementById("qrc").querySelector("canvas, img");
+      const qrCanvas = await toCanvas(node);
+      const qrSize = Math.min(Math.round(CAN_H*0.6), Math.round(CAN_W*0.35));
+      const qrX = CAN_W - pad - qrSize;
+      const qrY = Math.round(pad*1.4);
+
+      // 白縁
+      ctx.fillStyle='#ffffff';
+      const qrPad = Math.max(8, Math.round(qrSize*0.05));
+      roundRect(ctx, qrX-qrPad, qrY-qrPad, qrSize+qrPad*2, qrSize+qrPad*2, Math.round(qrPad*0.6), '#ffffff');
+      ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize);
+
+      // QRテキスト
+      ctx.fillStyle='#e9f1fb';
+      ctx.font = `${Math.round(CAN_H*0.03)}px "Noto Sans JP", sans-serif`;
+      const textPayload = `TID:${ticket.id}|SCN:${ticket.screeningId}`;
+      wrapFillText(ctx, textPayload, qrX, qrY + qrSize + Math.round(CAN_H*0.05), qrSize, Math.round(CAN_H*0.035), 1.2, 'center');
+
+      const url = c.toDataURL('image/png');
+      const a=document.createElement('a'); a.href=url; a.download=`ticket_${ticket.id}.png`; a.click();
+
+      // 内部ユーティリティ
+      function roundRect(ctx,x,y,w,h,r,fill,stroke='#2b4e73'){
+        ctx.beginPath();
+        ctx.moveTo(x+r,y);
+        ctx.arcTo(x+w,y,x+w,y+h,r);
+        ctx.arcTo(x+w,y+h,x,y+h,r);
+        ctx.arcTo(x,y+h,x,y,r);
+        ctx.arcTo(x,y,x+w,y,r);
+        ctx.closePath(); ctx.fillStyle=fill; ctx.fill();
+        if(stroke){ ctx.strokeStyle=stroke; ctx.lineWidth=Math.max(2,Math.round(h*0.006)); ctx.stroke(); }
+      }
+      function drawLabelValue(ctx,label,value,x,y,maxW,baseSize,lh=1.3){
+        ctx.fillStyle='#a9c2dd'; ctx.font=`bold ${baseSize}px "Noto Sans JP", sans-serif`;
+        ctx.fillText(`${label}：`, x, y);
+        const labelW = ctx.measureText(`${label}：`).width;
+        ctx.fillStyle='#e9f1fb'; ctx.font=`${baseSize}px "Noto Sans JP", sans-serif`;
+        const used = wrapFillText(ctx, value, x+labelW, y, maxW-labelW, baseSize, lh, 'left');
+        return used + Math.round(baseSize*0.6);
+      }
+      function wrapFillText(ctx,text,x,y,maxW,size,lh,align='left'){
+        const words = text.split(/(\s+)/); let line='', yy=y, lineH=Math.round(size*lh);
+        ctx.textAlign=align;
+        for(const w of words){
+          const test=line+w;
+          if(ctx.measureText(test).width>maxW && line){
+            draw(line); yy+=lineH; line=w.trimStart();
+          }else line=test;
+        }
+        if(line) draw(line);
+        return yy + lineH;
+        function draw(t){ align==='center' ? ctx.fillText(t, x+maxW/2, yy) : ctx.fillText(t, x, yy); }
+      }
+    }
+  </script>
+</body>
+</html>
